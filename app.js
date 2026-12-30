@@ -66,7 +66,7 @@ const WHY = {
   offline: 'This device is offline. Connect to the internet and try again.',
   blocked: 'This device couldn’t open script.google.com. Turn off any VPN or content blocker, or switch between Wi-Fi and mobile data, then try again.',
   post: 'The link opens on this device, but asking it for your data failed.',
-  link: u => `This device can reach Google, but not your sheet through this link. The link’s ID has ${Store.mark(u)}. On the device that works, open Plan and compare it under Your sheet.`
+  link: u => `This device can reach Google, but this link isn’t answering. Open the link in a private window. If you see a sign-in or error page instead of “ok”, fix it in Apps Script: Deploy, Manage deployments, Edit, New version, access Anyone. If it says “ok” elsewhere, compare the link: this one’s ID has ${Store.mark(u)}.`
 };
 // ---- screens ----
 const V = {
