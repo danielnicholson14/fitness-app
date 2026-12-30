@@ -21,6 +21,8 @@ const Store = (() => {
   }
   // Links and keys pick up spaces, line breaks and hidden characters when they are sent between devices.
   const tidy = s => s.replace(/[\s\u200b-\u200f\u2028-\u202e\u2060\ufeff\u00ad"'“”‘’<>]/g, '').replace(/—/g, '--');
+  // setup() prints "Sync key: " and 64 letters and numbers. People often copy the whole line.
+  const cleanKey = s => { s = tidy(s); return s.match(/(?:^|:)([0-9a-f]{64})(?![0-9a-z])/i)?.[1].toLowerCase() || s; };
   function link(s) {
     s = tidy(s);
     const all = [...new Set([...s.matchAll(/https:\/\/script\.google\.com\/(?:a\/)?macros\/(?:u\/\d+\/)?((?:[\w.-]+\/)?s\/[\w-]+\/exec)/gi)].map(m => m[0].replace(/\/macros\/u\/\d+\//i, '/macros/')))];
@@ -72,7 +74,7 @@ const Store = (() => {
     get status() { return status; },
     get unsent() { return Object.keys(pending).length; },
     get url() { return prefs.url || ''; },
-    listen(f) { onChange = f; }, sync, link, tidy, mark,
+    listen(f) { onChange = f; }, sync, link, cleanKey, mark, get key() { return prefs.key || ''; },
     get: path => docs[path] && JSON.parse(JSON.stringify(docs[path])),
     all: col => Object.entries(docs).filter(([p]) => p.startsWith(col + '/')).map(([p, d]) => ({ ...JSON.parse(JSON.stringify(d)), id: p.slice(col.length + 1) })),
     set(path, doc) {
