@@ -1,0 +1,39 @@
+// Drives the real pages at phone size against the backend running in memory. Needs Playwright.
+const http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert'), make = require('./fake-sheet');
+const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');
+const root = path.join(__dirname, '..'), type = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png' };
+(async () => {
+  const srv = http.createServer((q, r) => { const f = path.join(root, q.url.split('?')[0] === '/' ? 'index.html' : path.normalize(q.url.split('?')[0])); if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'Content-Type': type[path.extname(f)] || 'text/plain' }); r.end(fs.readFileSync(f)); }).listen(0);
+  const url = `http://localhost:${srv.address().port}/`, sheet = make(), errs = [];
+  const b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), ctx = await b.newContext({ viewport: { width: 375, height: 760 }, serviceWorkers: 'block' });
+  let up = true, lost = false;
+  await ctx.route('https://script.google.com/**', async r => { if (!up) return r.abort(); const body = sheet.post(r.request().postData()); if (lost) { lost = false; return r.abort(); } return r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/json', body }); });
+  await ctx.route('https://fonts.*/**', r => r.abort());
+  const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (/Content Security/.test(m.text())) errs.push(m.text()); });
+  const docs = () => Object.fromEntries(sheet.call({ op: 'load' }).docs.filter(d => d.doc).map(d => [d.path, d.doc])), col = c => Object.entries(docs()).filter(([k]) => k.startsWith(c + '/')).map(x => x[1]);
+  const until = async f => { for (let i = 0; i < 50; i++) { if (f()) return; await p.waitForTimeout(100); } assert.fail('timed out: ' + f); };
+  const wide = async n => { assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 375, n + ' is too wide'); if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }); };
+  await p.goto(url); await wide('connect');
+  const link = 'https://script.google.com/macros/s/x/exec';
+  await p.fill('#cu', link); await p.fill('#ck', 'wrong'); await p.click('#cb'); await p.waitForFunction(() => /refused/.test(document.querySelector('#ce').textContent));
+  await p.fill('#ck', sheet.key); await p.click('#cb'); await p.waitForSelector('[data-start=full]'); await wide('today');
+  await p.click('[data-h=food]'); await until(() => col('days')[0]?.food);
+  await p.click('summary'); await p.fill('#sh', '6'); await p.fill('#sm', '30'); await p.click('#sf .btn'); await until(() => col('nights')[0]?.m === 390);
+  // a night sent by the phone shows up after a sync
+  const y = await p.evaluate(() => add(today(), -2)); sheet.call({ op: 'health', lines: `sleep|${y}T22:00:00-05:00|${y}T23:30:00-05:00|Core|\ncalories|${await p.evaluate(() => today())}T12:00:00-05:00|x|900|kcal\nprotein|${await p.evaluate(() => today())}T12:00:00-05:00|x|60|g` }); await p.evaluate(() => Store.sync(true)); await p.click('[data-go=progress]'); await p.waitForFunction(() => /1\.5/.test(document.querySelector('#m').innerText));
+  await p.click('[data-go=food]'); assert.match(await p.innerText('h1'), /60 g protein/); await p.fill('#protein', '100'); await p.press('#protein', 'Tab'); await until(() => docs()['config/main']?.protein === 100); await p.click('[data-go=today]'); assert.match(await p.innerText('#m'), /60 of 100 g protein/); await p.click('[data-go=food]'); await wide('food');
+  // plan a session for today, then do it without signal
+  await p.click('[data-go=plan]'); await p.fill('#ad', await p.evaluate(() => today())); await p.click('#af .btn'); await until(() => col('sessions').length === 1); await wide('plan');
+  up = false; await p.click('[data-go=today]'); await p.click('[data-start=full]'); await p.click('[data-nx]'); await p.click('[data-w="5"]'); await p.click('[data-s="0"]'); await p.click('[data-s="1"]'); await wide('set');
+  await p.reload(); assert.match(await p.innerText('h1'), /Goblet squat/, 'the workout survives a reload'); assert.match(await p.innerText('.step .big'), /35/);
+  for (let i = 0; i < 5; i++) await p.click('[data-nx]'); await p.click('[data-fin="Just right"]'); assert.match(await p.innerText('.hero'), /1 of 2 this week/);
+  await p.waitForFunction(() => /when there’s signal/.test(document.querySelector('#sync').textContent)); await p.reload(); assert.match(await p.innerText('.hero'), /1 of 2 this week/); assert.ok(!col('sessions')[0].done);
+  up = true; lost = true; await p.click('[data-go=plan]'); await p.click('[data-sync]'); await p.waitForTimeout(300); await p.click('[data-sync]');
+  await until(() => col('sessions')[0].done && col('days')[0].move); assert.equal(col('sessions').length, 1); assert.deepEqual(col('sessions')[0].log, { squat: { w: 35, n: 2 } });
+  // a save whose reply is lost still lands once, and another device's newer copy doesn't jam the queue
+  lost = true; await p.click('[data-go=progress]'); await p.fill('#w', '150.4'); await p.click('#wf .btn'); await p.waitForTimeout(300); await p.evaluate(() => Store.sync()); await until(() => col('weights')[0]?.lb === 150.4); await p.waitForFunction(() => !Store.unsent); assert.match(await p.innerText('#m'), /First logged/); await wide('progress');
+  // next time the squat starts from the weight used
+  await p.click('[data-go=workout]'); await p.click('[data-v=quick]'); await p.click('[data-start=quick]'); assert.match(await p.innerText('.step .big'), /35/); assert.match(await p.innerText('#m'), /Last time.*35 lb × 10, 2 sets/); await p.click('[data-w="5"]'); await p.click('[data-s="0"]'); assert.match(await p.innerText('.hero'), /1 of 6 sets done/); await p.click('[data-nx]'); await p.click('[data-nx]'); await p.click('[data-nx]'); assert.match(await p.innerText('.hero'), /goblet squat \+5 lb/); await p.click('[data-bk]'); await p.click('[data-quit]');
+  await p.click('[data-other=Walk]'); await until(() => col('sessions').length === 2); await p.click('#toast button'); await until(() => col('sessions').length === 1); await wide('done');
+  assert.deepEqual(errs, []); await b.close(); srv.close(); console.log('app ok');
+})().catch(e => { console.error(e); process.exit(1); });
