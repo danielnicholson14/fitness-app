@@ -56,6 +56,18 @@ function lifts() {
     return `<div class="item" style="align-items:center"><span><b>${MOVES[k][0]}</b><br><span class="s">${did(k, l)}<br>${H.length == 1 ? `First logged ${short(l.d)}` : l.w ? `${up > 0 ? `Up ${up} lb` : up < 0 ? `Down ${-up} lb` : 'Same weight'} since ${short(H[0].d)}` : `${H.length} times since ${short(H[0].d)}`}</span></span>${spark(H.map(x => l.w ? x.w : x.n))}</div>`;
   }).join('') || '<p class="none">Each exercise gets its own trend after your first workout.</p>';
 }
+const WHY = {
+  'bad-key': 'The link works, but the sheet refused that key.',
+  busy: 'The link and key work, but the sheet is busy. Try again in a minute.',
+  'bad-request': 'The link works, but the script couldn’t read what the app sent.',
+  page: 'Google sent back a web page instead of your data.',
+  server: 'The link and key work, but the script hit an error. Run setup again in Apps Script, then try again.',
+  slow: 'Google took too long to answer. Try again.',
+  offline: 'This device is offline. Connect to the internet and try again.',
+  blocked: 'This device couldn’t open script.google.com. Turn off any VPN or content blocker, or switch between Wi-Fi and mobile data, then try again.',
+  post: 'The link opens on this device, but asking it for your data failed.',
+  link: u => `This device can reach Google, but not your sheet through this link. The link’s ID has ${Store.mark(u)}. On the device that works, open Plan and compare it under Your sheet.`
+};
 // ---- screens ----
 const V = {
   today() {
@@ -100,10 +112,10 @@ const V = {
     <section class="in"><div>${upcoming().map(x => { const late = x.d < today(); return `<div style="border-bottom:1px solid var(--line);padding:10px 0"><h3>${late ? 'Missed: ' : ''}${day(x.d)}, ${clock(x.t)}</h3><p class="s">Full body, 30 minutes</p><div class="gap"><button class="link" data-move="${h(x.id)}">${late ? 'Move to today' : 'Move a day later'}</button><button class="link" data-del="${h(x.id)}">Remove</button></div></div>`; }).join('') || '<p>Nothing booked. Add one below.</p>'}</div></section>
     <section class="in"><h2>Add a session</h2><form id="af" class="form"><label>Day<input type="date" id="ad" value="${add(today(), 1)}"></label><label>Time<input type="time" id="att" value="10:00"></label><button class="btn i" style="grid-column:1/-1">Add session</button></form><p class="s">This doesn’t change your calendar.</p></section>
     <section class="in"><h2>Your targets</h2><div class="form"><label>Sessions a week<select id="goal">${[1, 2, 3, 4, 5, 6, 7].map(n => `<option${n == c.goal ? ' selected' : ''}>${n}</option>`).join('')}</select></label><label>In bed by<input type="time" id="bed" value="${h(c.bed)}"></label><label style="grid-column:1/-1">What “ate well” means to you<input id="eat" maxlength="80" value="${h(c.eat)}"></label></div></section>
-    <section class="in"><h2>Your sheet</h2><p class="s">${syncLine() || 'Everything is saved to your Google Sheet.'}</p><div class="gap"><button class="link" data-sync>Sync now</button><button class="link" data-off>${S.off ? `Tap again to disconnect${Store.unsent ? ` and lose ${Store.unsent} unsent change${Store.unsent > 1 ? 's' : ''}` : ''}` : 'Disconnect this phone'}</button></div></section>`;
+    <section class="in"><h2>Your sheet</h2><p class="s">${syncLine() || 'Everything is saved to your Google Sheet.'}</p><p class="s">Link ID: ${Store.mark(Store.url)}</p><div class="gap"><button class="link" data-sync>Sync now</button><button class="link" data-copy>Copy link for another device</button><button class="link" data-off>${S.off ? `Tap again to disconnect${Store.unsent ? ` and lose ${Store.unsent} unsent change${Store.unsent > 1 ? 's' : ''}` : ''}` : 'Disconnect this phone'}</button></div></section>`;
   },
   connect: () => `<div class="hero"><div class="in"><h1>Connect your sheet</h1><p>Paste the link and key from your Google Sheet’s script. You only do this once on each device.</p></div></div>
-    <section class="in"><form id="cf" style="display:grid;gap:14px"><label>Link ending in /exec<input id="cu" type="url" autocomplete="off" autocapitalize="off"></label><label>Sync key<input id="ck" type="password" autocomplete="off"></label><p class="err" id="ce" role="alert"></p><button class="btn p" id="cb">Connect</button></form></section>`
+    <section class="in"><form id="cf" style="display:grid;gap:14px"><label>Link ending in /exec<input id="cu" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label><label>Sync key<input id="ck" type="password" autocomplete="off"></label><p class="err" id="ce" role="alert"></p><button class="btn p" id="cb">Connect</button></form></section>`
 };
 // What changed since last time, for the finish screen.
 function gains(r) {
@@ -174,6 +186,7 @@ document.addEventListener('click', e => {
   else if (d.move) { const x = sessions().find(x => x.id == d.move), to = x.d < today() ? today() : add(x.d, 1); change([['sessions/' + x.id, { ...strip(x), d: to }]], 'Moved to ' + day(to)); }
   else if (d.del) change([['sessions/' + d.del, null]], 'Session removed');
   else if ('sync' in d) { toast('Syncing'); Store.sync(true).then(() => toast(syncLine() || 'Up to date')); }
+  else if ('copy' in d) { navigator.clipboard.writeText(Store.url).then(() => toast('Link copied. You’ll need the key too.'), () => toast('Couldn’t copy here')); return; }
   else if ('off' in d) { if (S.off) { Store.forget(); S = { v: 'today', plan: 'full', run: null }; keep = 0; } else S.off = true; }
   else return;
   keepUI(); render(keep);
@@ -182,11 +195,12 @@ const num = s => { s = String(s).trim().replace(',', '.'); return s === '' ? NaN
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target.id;
   if (f == 'cf') {
-    const u = $('#cu').value.trim(), k = $('#ck').value.trim(), err = $('#ce');
-    if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) { err.textContent = 'The link should start with https://script.google.com and end in /exec.'; return; }
+    const l = Store.link($('#cu').value), k = Store.tidy($('#ck').value), err = $('#ce');
+    if (l.error) { err.textContent = l.error; return; }
+    $('#cu').value = l.url;
     if (!k) { err.textContent = 'Paste the sync key too.'; return; }
-    $('#cb').disabled = true; $('#cb').textContent = 'Connecting…'; err.textContent = '';
-    try { await Store.connect(u, k); render(); } catch (x) { err.textContent = x.message == 'bad-key' ? 'The sheet refused that key.' : 'Couldn’t reach the sheet. Check the link, and that access is set to Anyone.'; $('#cb').disabled = false; $('#cb').textContent = 'Connect'; }
+    err.textContent = ''; $('#cb').disabled = true; $('#cb').textContent = 'Connecting…';
+    try { await Store.connect(l.url, k); render(); } catch (x) { err.textContent = `${WHY[x.message] && x.message != 'link' ? WHY[x.message] : WHY.link(l.url)}${x.message == 'bad-key' ? '' : ` (Details: ${x.info})`}`; $('#cb').disabled = false; $('#cb').textContent = 'Connect'; }
     return;
   }
   if (f == 'wf') { const v = num($('#w').value); if (!(v > 60 && v < 600)) { toast('Enter a weight in pounds'); return; } $('#w').value = ''; change([['weights/' + today(), { lb: Math.round(v * 10) / 10, src: 'typed' }]], 'Weight saved'); }

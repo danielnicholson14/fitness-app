@@ -10,7 +10,7 @@ A small workout and habits app for one phone. It is a static site. The data live
 2. **Run `setup`.** Pick `setup` in the toolbar, press Run and approve access. The sync key appears in the execution log. Copy it.
 3. **Deploy.** Deploy > New deployment > Web app. Execute as: **Me**. Who has access: **Anyone**. Copy the link ending in `/exec`.
 4. **Turn on the site.** In this repository, Settings > Pages > Deploy from a branch > `main`, `/ (root)`.
-5. **Connect.** Open the site on your phone, use Add to Home Screen, open it from there, then paste the link and key.
+5. **Connect.** Open the site on your phone, use Add to Home Screen, open it from there, then paste the link and key. If the app is already connected on another device, its Plan screen can copy the link and shows how it ends, so you can compare.
 
 Use a new sheet, not the one another app uses. Anyone holding both the link and the key can read and change everything. If the key leaks, run `newKey` in Apps Script and reconnect.
 

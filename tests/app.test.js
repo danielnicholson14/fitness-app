@@ -6,8 +6,8 @@ const root = path.join(__dirname, '..'), type = { '.html': 'text/html', '.js': '
   const srv = http.createServer((q, r) => { const f = path.join(root, q.url.split('?')[0] === '/' ? 'index.html' : path.normalize(q.url.split('?')[0])); if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'Content-Type': type[path.extname(f)] || 'text/plain' }); r.end(fs.readFileSync(f)); }).listen(0);
   const url = `http://localhost:${srv.address().port}/`, sheet = make(), errs = [];
   const b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), ctx = await b.newContext({ viewport: { width: 375, height: 760 }, serviceWorkers: 'block' });
-  let up = true, lost = false;
-  await ctx.route('https://script.google.com/**', async r => { if (!up) return r.abort(); const body = sheet.post(r.request().postData()); if (lost) { lost = false; return r.abort(); } return r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/json', body }); });
+  let up = true, lost = false, reach = true, plain = null, page = false;
+  await ctx.route('https://script.google.com/**', async r => { if (page) return r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'text/html', body: '<title>Sign in</title>' }); if (plain && r.request().method() === 'GET') return r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, body: plain }); if (r.request().method() === 'GET') return reach ? r.fulfill({ status: 404, body: 'no' }) : r.abort(); if (!up) return r.abort(); const body = sheet.post(r.request().postData()); if (lost) { lost = false; return r.abort(); } return r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/json', body }); });
   await ctx.route('https://fonts.*/**', r => r.abort());
   const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (/Content Security/.test(m.text())) errs.push(m.text()); });
   const docs = () => Object.fromEntries(sheet.call({ op: 'load' }).docs.filter(d => d.doc).map(d => [d.path, d.doc])), col = c => Object.entries(docs()).filter(([k]) => k.startsWith(c + '/')).map(x => x[1]);
@@ -15,8 +15,14 @@ const root = path.join(__dirname, '..'), type = { '.html': 'text/html', '.js': '
   const wide = async n => { assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 375, n + ' is too wide'); if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }); };
   await p.goto(url); await wide('connect');
   const link = 'https://script.google.com/macros/s/x/exec';
+  const L = s => p.evaluate(s => Store.link(s), s), good = 'https://script.google.com/macros/s/AKfy-c_b1/exec';
+  for (const s of [good, ` ${good}\n`, `Link: <${good}>`, 'https://script.google.com/macros/s/AKfy-\nc_\u200bb1/exec', good + good, good + '?x=1', good.replace('macros/', 'macros/u/1/')]) assert.equal((await L(s)).url, good, s);
+  assert.equal((await L('https://script.google.com/a/macros/site.com/s/AK1/exec')).url, 'https://script.google.com/a/macros/site.com/s/AK1/exec');
+  assert.match((await L(good.replace('exec', 'dev'))).error, /test link/); assert.match((await L(good.slice(0, -4))).error, /missing/); assert.match((await L(good + good.replace('b1', 'b2'))).error, /two different/); assert.match((await L('hello')).error, /should start/);
+  const says = re => p.waitForFunction(re => new RegExp(re).test(document.querySelector('#ce').textContent), re, { timeout: 8000 });
+  up = false; await p.fill('#cu', good); await p.fill('#ck', 'k'); await p.click('#cb'); await says('9 characters, ending y-c_b1'); await wide('connect-error'); reach = false; await p.click('#cb'); await says('VPN'); reach = true; plain = '{"ok":true}'; await p.click('#cb'); await says('link opens on this device'); plain = null; page = true; await p.click('#cb'); await says('web page.*200 from script.google.com.*Sign in'); page = false; up = true;
   await p.fill('#cu', link); await p.fill('#ck', 'wrong'); await p.click('#cb'); await p.waitForFunction(() => /refused/.test(document.querySelector('#ce').textContent));
-  await p.fill('#ck', sheet.key); await p.click('#cb'); await p.waitForSelector('[data-start=full]'); await wide('today');
+  await p.fill('#ck', ` ${sheet.key}\u200b `); await p.click('#cb'); await p.waitForSelector('[data-start=full]'); await wide('today');
   await p.click('[data-h=food]'); await until(() => col('days')[0]?.food);
   await p.click('summary'); await p.fill('#sh', '6'); await p.fill('#sm', '30'); await p.click('#sf .btn'); await until(() => col('nights')[0]?.m === 390);
   // a night sent by the phone shows up after a sync
