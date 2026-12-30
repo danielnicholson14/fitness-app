@@ -26,12 +26,15 @@ const root = path.join(__dirname, '..'), type = { '.html': 'text/html', '.js': '
   await p.click('[data-go=plan]'); await p.fill('#ad', await p.evaluate(() => today())); await p.click('#af .btn'); await until(() => col('sessions').length === 1); await wide('plan');
   up = false; await p.click('[data-go=today]'); await p.click('[data-start=full]'); await p.click('[data-nx]'); await p.click('[data-w="5"]'); await p.click('[data-s="0"]'); await p.click('[data-s="1"]'); await wide('set');
   await p.reload(); assert.match(await p.innerText('h1'), /Goblet squat/, 'the workout survives a reload'); assert.match(await p.innerText('.step .big'), /35/);
-  for (let i = 0; i < 5; i++) await p.click('[data-nx]'); await p.click('[data-fin="Just right"]'); assert.match(await p.innerText('.hero'), /1 of 2 this week/);
-  await p.waitForFunction(() => /when there’s signal/.test(document.querySelector('#sync').textContent)); await p.reload(); assert.match(await p.innerText('.hero'), /1 of 2 this week/); assert.ok(!col('sessions')[0].done);
+  for (let i = 0; i < 5; i++) await p.click('[data-nx]'); await p.click('[data-fin="Just right"]'); assert.match(await p.innerText('.hero'), /1 of 2 sessions this week/);
+  await p.waitForFunction(() => /when there’s signal/.test(document.querySelector('#sync').textContent)); await p.reload(); assert.match(await p.innerText('.hero'), /1 of 2 sessions this week/); assert.ok(!col('sessions')[0].done);
   up = true; lost = true; await p.click('[data-go=plan]'); await p.click('[data-sync]'); await p.waitForTimeout(300); await p.click('[data-sync]');
   await until(() => col('sessions')[0].done && col('days')[0].move); assert.equal(col('sessions').length, 1); assert.deepEqual(col('sessions')[0].log, { squat: { w: 35, n: 2 } });
   // a save whose reply is lost still lands once, and another device's newer copy doesn't jam the queue
   lost = true; await p.click('[data-go=progress]'); await p.fill('#w', '150.4'); await p.click('#wf .btn'); await p.waitForTimeout(300); await p.evaluate(() => Store.sync()); await until(() => col('weights')[0]?.lb === 150.4); await p.waitForFunction(() => !Store.unsent); assert.match(await p.innerText('#m'), /First logged/); await wide('progress');
+  assert.deepEqual(await p.evaluate(() => week()), { head: 0, core: .25, upper: .5, thigh: .5, calf: .25 });
+  assert.deepEqual(await p.evaluate(() => levels(2, 2, 1, Array(5).fill({ bed: true, food: true, move: true }))), { head: 1, core: 1, upper: 1, thigh: 1, calf: 1 });
+  await p.click('[data-go=today]'); await p.waitForFunction(() => document.querySelector('.s-upper').getAttribute('offset') === '0.5'); await wide('man');
   // next time the squat starts from the weight used
   await p.click('[data-go=workout]'); await p.click('[data-v=quick]'); await p.click('[data-start=quick]'); assert.match(await p.innerText('.step .big'), /35/); assert.match(await p.innerText('#m'), /Last time.*35 lb × 10, 2 sets/); await p.click('[data-w="5"]'); await p.click('[data-s="0"]'); assert.match(await p.innerText('.hero'), /1 of 6 sets done/); await p.click('[data-nx]'); await p.click('[data-nx]'); await p.click('[data-nx]'); assert.match(await p.innerText('.hero'), /goblet squat \+5 lb/); await p.click('[data-bk]'); await p.click('[data-quit]');
   await p.click('[data-other=Walk]'); await until(() => col('sessions').length === 2); await p.click('#toast button'); await until(() => col('sessions').length === 1); await wide('done');

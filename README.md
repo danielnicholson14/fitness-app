@@ -52,6 +52,6 @@ It can run many times a day safely. Never share the shortcut: it holds your key.
 
 ## Changing the code
 
-- `plans.js` workouts, `app.js` screens, `store.js` saving and offline queue, `apps-script/Code.gs` backend.
+- `plans.js` workouts, `figure.js` the man on Today, `app.js` screens, `store.js` saving and offline queue, `apps-script/Code.gs` backend.
 - After a change, raise `VERSION` in `sw.js`. After changing `Code.gs`, use Deploy > Manage deployments > Edit > New version, which keeps the same link.
 - Tests: `node tests/backend.test.js` and, with Playwright installed, `node tests/app.test.js`.

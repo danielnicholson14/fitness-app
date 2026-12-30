@@ -14,6 +14,10 @@ const keepUI = () => { try { localStorage.setItem('fitness.ui', JSON.stringify(S
 const cfg = () => ({ goal: 2, bed: '00:00', place: 'gym', eat: 'Home cooking, protein at every meal', ...Store.get('config/main') });
 const sessions = () => Store.all('sessions'), order = (a, b) => (a.d + (a.t || '') < b.d + (b.t || '') ? -1 : 1);
 const doneIn = w => sessions().filter(x => x.done && monday(x.d) == w).length;
+const week = () => {
+  const w = monday(today()), x = sessions().filter(x => x.done && monday(x.d) == w);
+  return levels(cfg().goal, x.filter(x => !x.kind).length, x.filter(x => LEGS.includes(x.kind)).length, Array.from({ length: 7 }, (_, i) => Store.get('days/' + add(w, i)) || {}));
+};
 const upcoming = () => sessions().filter(x => !x.done).sort(order), next = () => upcoming().find(x => x.d >= today());
 const newId = () => 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const lastWeight = k => history(k).at(-1)?.w || MOVES[k][4];
@@ -57,8 +61,8 @@ const V = {
   today() {
     const x = next(), c = cfg(), n = doneIn(monday(today())), nt = Store.get('nights/' + add(today(), -1)), fd = Store.get('food/' + today()), all = Array.from({ length: 7 }, (_, i) => Store.get('nights/' + add(today(), i - 7))?.m).filter(Boolean);
     return `<div class="hero"><div class="in"><p class="note" id="sync">${syncLine()}</p><div><h1>${x ? `${day(x.d)}, ${clock(x.t)}` : 'Nothing booked'}</h1><p>${x ? `Full body, 30 minutes, ${c.place == 'gym' ? 'at the gym' : 'at home'}` : 'Add a session on the Plan screen, or just start one now.'}</p></div>
-    ${barbell(n, c.goal)}<p>${n >= c.goal ? '<b>Bar loaded.</b> That’s your week done.' : `<b>${n} of ${c.goal} this week.</b> Each session loads a pair of plates.`}</p>
-    <div class="row">${S.run ? '<button class="btn p" data-go="workout">Back to your workout</button>' : '<button class="btn p" data-start="full">Start workout</button><button class="btn" data-start="quick">Only have 10 min</button>'}</div></div></div>
+    <div class="row">${S.run ? '<button class="btn p" data-go="workout">Back to your workout</button>' : '<button class="btn p" data-start="full">Start workout</button><button class="btn" data-start="quick">Only have 10 min</button>'}</div>
+    ${figure(week())}<p>${n >= c.goal ? `<b>${n} session${n > 1 ? 's' : ''} this week.</b> That’s your target met.` : `<b>${n} of ${c.goal} sessions this week.</b> An empty patch shows what’s missing.`}</p></div></div>
     <section class="in"><h2>Three small things</h2><div>${chk('food', 'Ate well', h(c.eat) + (fd?.p != null ? `<br>${fd.p}${c.protein ? ` of ${c.protein}` : ''} g protein so far` : ''))}${chk('move', 'Moved', 'A walk counts. A workout ticks this for you.')}${chk('bed', `In bed by ${clock(c.bed)}`, 'Tick it as you put your phone down')}</div></section>
     <section class="in">${nt ? `<h2>Last night: ${hm(nt.m)}</h2><p class="s">${all.length > 1 ? `Average of the ${all.length} nights logged this week: ${hm(Math.round(all.reduce((a, b) => a + b) / all.length))}.` : 'Logged.'}</p>` : `<h2>Last night</h2><p class="s">Your sleep shows up here once your iPhone sends it.</p>${sleepForm()}`}</section>`;
   },
@@ -139,7 +143,7 @@ function render(keep) {
   $('#n').innerHTML = [['today', 'Today'], ['workout', 'Workout'], ['food', 'Food'], ['progress', 'Progress'], ['plan', 'Plan']].map(([a, b]) => `<button data-go="${a}"${S.v == a ? ' aria-current="page"' : ''}>${b}</button>`).join('');
   $('#m').innerHTML = (Store.on ? V[S.v] || V.today : V.connect)();
   if (keep) for (const [id, v] of typed) { const e = document.getElementById(id); if (e) e.value = v; } else scrollTo(0, 0);
-  chart(); rest();
+  chart(); rest(); if (S.v == 'today' && Store.on) fill(week());
 }
 // A sync finishing in the background never redraws under someone who is typing.
 Store.listen(() => { if (document.activeElement?.matches('input,select')) { const e = $('#sync'); if (e) e.textContent = syncLine(); } else render(1); });
