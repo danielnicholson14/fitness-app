@@ -68,6 +68,22 @@ const WHY = {
   post: 'The link opens on this device, but asking it for your data failed.',
   link: u => `This device can reach Google, but this link isn’t answering. Open the link in a private window. If you see a sign-in or error page instead of “ok”, fix it in Apps Script: Deploy, Manage deployments, Edit, New version, access Anyone. If it says “ok” elsewhere, compare the link: this one’s ID has ${Store.mark(u)}.`
 };
+// Carbs and fat share the calories left after protein evenly. A gram is 4 kcal of protein or carbs, or 9 of fat. Rounded down to stay within the calories.
+function macros(c = cfg()) {
+  const left = c.kcal - 4 * c.protein, r5 = n => Math.floor(n / 5) * 5;
+  return c.kcal && c.protein && left > 0 ? { carbs: r5(left / 2 / 4), fat: r5(left / 2 / 9) } : {};
+}
+function eaten() {
+  const f = Store.get('food/' + today()), c = cfg(), m = macros();
+  const line = (n, v, t, u) => `<div class="fd"><div class="row"><b>${n}</b><span>${v ?? 0}${t ? ` of ${t}` : ''} ${u}</span></div>${t ? `<div class="trk"><i style="width:${Math.min(100, (v || 0) / t * 100)}%"></i></div>` : ''}</div>`;
+  return f ? line('Calories', f.kcal, c.kcal, 'kcal') + line('Protein', f.p, c.protein, 'g') + line('Carbs', f.c, m.carbs, 'g') + line('Fat', f.f, m.fat, 'g') : '';
+}
+function macroLine() {
+  const c = cfg(), m = macros();
+  if (!c.kcal || !c.protein) return 'Set both, and your carb and fat targets fill in by themselves.';
+  if (!m.carbs || !m.fat) return 'That much protein leaves no calories for carbs and fat. Raise the calories or lower the protein.';
+  return `<b>Carbs ${m.carbs} g, fat ${m.fat} g.</b> The calories left after protein, split evenly.`;
+}
 // ---- screens ----
 const V = {
   today() {
@@ -88,12 +104,11 @@ const V = {
   food() {
     const T = today(), c = cfg(), f = Store.get('food/' + T), y = Store.get('food/' + add(T, -1)), days = Array.from({ length: 7 }, (_, i) => Store.get('food/' + add(T, i - 6))), ps = days.map(x => x?.p ?? null);
     const full = days.slice(0, 6).filter(x => x?.kcal), kc = full.length && Math.round(full.reduce((a, x) => a + x.kcal, 0) / full.length);
-    const line = (n, v, t, u) => `<div class="fd"><div class="row"><b>${n}</b><span>${v ?? 0}${t ? ` of ${t}` : ''} ${u}</span></div>${t ? `<div class="trk"><i style="width:${Math.min(100, (v || 0) / t * 100)}%"></i></div>` : ''}</div>`;
     return `<div class="hero"><div class="in"><h1>${f?.p != null ? `${f.p} g protein today` : f ? `${f.kcal ?? 0} calories today` : 'Nothing in yet today'}</h1><p>${f ? (c.protein ? (f.p >= c.protein ? 'Protein target reached.' : `${c.protein - (f.p || 0)} g to go.`) : 'Set a protein target below if you want one.') : 'Keep logging in MyFitnessPal. Your totals show up here once your iPhone sends them.'}</p></div></div>
-    ${f ? `<section class="in">${line('Calories', f.kcal, c.kcal, 'kcal')}${line('Protein', f.p, c.protein, 'g')}${line('Carbs', f.c, 0, 'g')}${line('Fat', f.f, 0, 'g')}</section>` : ''}
+    ${f ? `<section class="in" id="now">${eaten()}</section>` : ''}
     ${y ? `<section class="in"><h2>Yesterday</h2><p>${[y.kcal != null && `${y.kcal} kcal`, y.p != null && `${y.p} g protein`, y.c != null && `${y.c} g carbs`, y.f != null && `${y.f} g fat`].filter(Boolean).join(', ')}</p></section>` : ''}
     ${ps.some(Boolean) ? `<section class="in"><h2>Protein, last 7 days</h2>${bars(ps, i => i == 6 ? 'Today' : wd(add(T, i - 6), 'short'), v => v, Math.max(c.protein || 0, ...ps, 1))}${kc ? `<p class="s">Average on the ${full.length} full day${full.length > 1 ? 's' : ''} logged: ${kc} kcal.</p>` : ''}</section>` : ''}
-    <section class="in"><h2>Daily targets</h2><div class="form"><label>Protein, g<input id="protein" inputmode="numeric" placeholder="None" value="${h(c.protein || '')}"></label><label>Calories<input id="kcal" inputmode="numeric" placeholder="None" value="${h(c.kcal || '')}"></label></div></section>`;
+    <section class="in"><h2>Daily targets</h2><div class="form"><label>Protein, g<input id="protein" inputmode="numeric" placeholder="None" value="${h(c.protein || '')}"></label><label>Calories<input id="kcal" inputmode="numeric" placeholder="None" value="${h(c.kcal || '')}"></label></div><p class="s" id="mac">${macroLine()}</p></section>`;
   },
   progress() {
     const T = today(), wk = Array.from({ length: 8 }, (_, i) => doneIn(add(monday(T), (i - 7) * 7))), tot = wk.reduce((a, b) => a + b);
@@ -211,7 +226,7 @@ document.addEventListener('submit', async e => {
 });
 document.addEventListener('change', e => {
   if (e.target.id == 'goal') { Store.set('config/main', { ...cfg(), goal: +e.target.value }); toast('Weekly target saved'); }
-  if (e.target.id == 'protein' || e.target.id == 'kcal') { const v = e.target.value.trim() ? num(e.target.value) : 0; if (!(v >= 0 && v < 10000)) { toast('Enter a number, or leave it empty'); return; } Store.set('config/main', { ...cfg(), [e.target.id]: Math.round(v) }); toast('Target saved'); }
+  if (e.target.id == 'protein' || e.target.id == 'kcal') { const v = e.target.value.trim() ? num(e.target.value) : 0; if (!(v >= 0 && v < 10000)) { toast('Enter a number, or leave it empty'); return; } Store.set('config/main', { ...cfg(), [e.target.id]: Math.round(v) }); $('#mac').innerHTML = macroLine(); if ($('#now')) $('#now').innerHTML = eaten(); toast('Target saved'); }
   if (e.target.id == 'eat' && e.target.value.trim()) { Store.set('config/main', { ...cfg(), eat: e.target.value.trim() }); toast('Saved'); }
   if (e.target.id == 'bed' && e.target.value) { Store.set('config/main', { ...cfg(), bed: e.target.value }); toast('Bedtime saved'); }
 });

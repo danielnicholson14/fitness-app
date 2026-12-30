@@ -24,31 +24,41 @@ An iPhone shortcut reads these from Apple Health and sends them to the sheet. iO
 - Food: MyFitnessPal > More > Settings > Sharing & Privacy > HealthKit Sharing. Turn on the food categories.
 - Weight: connect EufyLife to Apple Health. In the Health app, open Weight and check the newest entry is recent. If not, turn off all of EufyLife's categories in Health, then connect it again.
 
-**Then build the shortcut.** In Shortcuts, make one called **Send health** with these actions:
-1. **Find Health Samples** where Type is **Sleep** and Start Date is in the last **2 days**. Turn off Limit, and leave any grouping off.
-2. **Repeat with Each** result. Inside it, a **Text** action reading `sleep|Start Date|End Date|Value|Unit`. Type the first word and the bars. The rest are details of Repeat Item. Set both dates to **ISO 8601** with the time included.
-3. Still inside the repeat, **Add to Variable** called `Lines`.
-4. Repeat steps 1 to 3 for the types below, changing the first word of the text:
+**Then build the first shortcut, for calories.** These steps were followed on a real iPhone in December 2026. In Shortcuts, tap the plus, name it **Send health**, and add each action from the search bar at the bottom.
 
-   | Health type | First word |
-   | --- | --- |
-   | Weight | `weight` |
-   | Dietary Energy | `calories` |
-   | Protein | `protein` |
-   | Carbohydrates | `carbs` |
-   | Total Fat | `fat` |
+A new action often fills itself in with the result of the one above. If that isn't what the step says, tap the filled-in word, choose **Clear**, and pick the right one. If a **Receive** block appears at the top, remove it with its X.
 
-5. **Combine Text**: `Lines`, with New Lines.
-6. **Get Contents of URL**: your `/exec` link, Method **POST**, Request Body **JSON**, with three text fields: `key` (your sync key), `op` (`health`) and `lines` (the combined text).
-7. **Show Result**, for testing only.
+1. **Find Health Samples**. Tap **Steps** and change the type to **Dietary Energy**. Set Start Date to the last **2 days**, and leave Limit off and Group By on None. It should start with "Find", not "Filter Shortcut Input".
+2. **Repeat with Each**, which picks up Health Samples.
+3. **Text**, dragged between Repeat with Each and End Repeat. It reads `calories|Start Date|End Date|Value|Unit`. Type the first word and the bars. For the rest, choose **Select Variable**, then **Repeat Item**, then tap the bubble to pick the detail. Set both dates to **ISO 8601** with the time included. The Value bubble may keep saying "Repeat Item", which is fine.
+4. **Add to Variable**, also inside the repeat: add **Text** to `Lines`.
+5. **Combine Text**, below End Repeat: `Lines`, with New Lines. It starts with Repeat Results, so clear that and select the variable `Lines`.
+6. **URL**: paste your `/exec` link. The app copies it with **Copy link for another device** on Plan.
+7. **Get Contents of URL**, which picks up the URL above. Open its options with the arrow. Method **POST**, Request Body **JSON**, and three Text fields, with the name on the left and the value on the right: `op` is `health`, `lines` is the variable Combined Text, and `key` is your sync key (**Copy key** on Plan).
+8. **Show Content** (called Show Result on older versions) with Contents of URL, for testing only.
 
-Run it and allow access. `"ok":true` with your numbers under `saved` means it worked. Anything under `skipped` says what to fix. If iOS refuses to share that much data, turn on Settings > Apps > Shortcuts > Advanced > Allow Sharing Large Amounts of Data.
+Press play and allow access. `"ok":true` with your numbers under `saved` means it worked. Anything under `skipped` says what to fix. If iOS refuses to share that much data, turn on Settings > Apps > Shortcuts > Advanced > Allow Sharing Large Amounts of Data. Then delete Show Content.
 
-**Last, make it run by itself.** Remove Show Result. In the Automation tab, add **App** twice, both on **Run Immediately** with **Send health**:
-- an app you open every morning, **Is Opened**
-- MyFitnessPal, **Is Closed**
+**Copy it for everything else.** A single action can't be duplicated, but the whole shortcut can: open it, tap its name at the top and choose **Duplicate**. In each copy change the name, the health type and the first word of the text. The first word must match exactly, in lowercase.
 
-It can run many times a day safely. Never share the shortcut: it holds your key. Action names vary a little between iOS versions.
+| Health type | First word |
+| --- | --- |
+| Protein | `protein` |
+| Carbohydrates | `carbs` |
+| Total Fat | `fat` |
+| Sleep | `sleep` |
+| Weight | `weight` |
+
+The sleep and weight copies haven't been tried on an iPhone yet.
+
+**Last, make them run by themselves.**
+1. In the Automation tab, tap the plus and choose the trigger called **App**, not the Open App action.
+2. Choose MyFitnessPal. Tick **Is Closed** and untick **Is Opened**.
+3. Some versions then offer **Run Immediately** and **Next**. If yours doesn't, check that **Automation** is on, search for **Run Shortcut** at the bottom, add it, and tap its name to pick Send health.
+4. Add **Run Shortcut** again for the protein, carbs and fat shortcuts. There may be no Done button, because it saves by itself.
+5. For sleep and weight, make a second automation the same way, for an app you open every morning, with **Is Opened**.
+
+They can run many times a day safely. Never share the shortcuts: they hold your key.
 
 ## Changing the code
 
