@@ -110,14 +110,29 @@ const V = {
     ${ps.some(Boolean) ? `<section class="in"><h2>Protein, last 7 days</h2>${bars(ps, i => i == 6 ? 'Today' : wd(add(T, i - 6), 'short'), v => v, Math.max(c.protein || 0, ...ps, 1))}${kc ? `<p class="s">Average on the ${full.length} full day${full.length > 1 ? 's' : ''} logged: ${kc} kcal.</p>` : ''}</section>` : ''}
     <section class="in"><h2>Daily targets</h2><div class="form"><label>Protein, g<input id="protein" inputmode="numeric" placeholder="None" value="${h(c.protein || '')}"></label><label>Calories<input id="kcal" inputmode="numeric" placeholder="None" value="${h(c.kcal || '')}"></label></div><p class="s" id="mac">${macroLine()}</p></section>`;
   },
+  sleep() {
+    const STAGE = [['deep', 'Deep'], ['core', 'Light'], ['rem', 'REM']];
+    // Nights and bedtime ticks are both filed under the evening they belong to.
+    const T = today(), c = cfg(), N = Array.from({ length: 28 }, (_, i) => { const d = add(T, i - 28), n = Store.get('nights/' + d) || {}; return { ...n, d, m: n.m ?? null, bed: !!Store.get('days/' + d)?.bed }; });
+    const mean = a => { const v = a.map(x => x.m).filter(Boolean); return v.length ? Math.round(v.reduce((x, y) => x + y) / v.length) : null; };
+    // Typed nights have no stages. Times count from noon, so 1 AM comes after 11 PM.
+    const staged = x => x.m && x.deep + x.rem + x.core > 0, L = N[27], late = N.slice(-7).filter(x => x.m && x.from).map(x => { const [a, b] = x.from.split(':').map(Number); return (a * 60 + b + 720) % 1440; }), mid = late.length && (Math.round(late.reduce((a, b) => a + b) / late.length) + 720) % 1440;
+    const last = L.m, wk = N.slice(-7), avg = mean(wk), any = mean(N), W = [0, 1, 2, 3].map(i => mean(N.slice(i * 7, i * 7 + 7)));
+    const logged = N.filter(x => x.m), on = logged.filter(x => x.bed), off = logged.filter(x => !x.bed), dots = wk.filter(x => x.bed).length, gap = mean(on) - mean(off);
+    return `<div class="hero"><div class="in"><h1>${last ? `${hm(last)} last night` : any ? 'Last night isn’t in yet' : 'No nights in yet'}</h1>${last && L.from && L.to ? `<p>Asleep at ${clock(L.from)}, up at ${clock(L.to)}.</p>` : ''}<p>${avg ? `Average over the last 7 nights: ${hm(avg)}${wk.filter(x => x.m).length < 7 ? `, from ${wk.filter(x => x.m).length} logged` : ''}.` : any ? 'Nothing logged in the last 7 nights.' : 'Your sleep shows up here once the sleep shortcut on your iPhone sends it. Until then, you can type a night in below.'}</p></div></div>
+    ${staged(L) ? `<section class="in"><h2>Your stages last night</h2><div class="mix">${STAGE.map(([k]) => `<i class="z-${k}" style="flex:${L[k]}"></i>`).join('')}</div><div>${STAGE.map(([k, n]) => `<div class="item"><span class="key"><i class="z-${k}"></i><b>${n}</b></span><span>${hm(L[k])}, ${Math.round(L[k] / L.m * 100)}%</span></div>`).join('')}</div></section>` : any && Store.ver == 1 ? '<section class="in"><h2>Deep, REM and light</h2><p>Your sheet’s script needs a one-time update to save these. The steps are under “Updating the script” in the app’s README on GitHub.</p></section>' : ''}
+    ${any ? `<section class="in"><h2>Last 7 nights</h2><div class="bars">${wk.map((x, i) => { const px = v => v / Math.max(540, ...wk.map(y => y.m || 0)) * 98; return `<div>${x.m ? (x.m / 60).toFixed(1) : '<span>–</span>'}${staged(x) ? `<div class="stack">${['rem', 'core', 'deep'].map(k => `<i class="z-${k}" style="height:${px(x[k])}px"></i>`).join('')}</div>` : `<i class="z-any" style="height:${px(x.m || 0)}px"></i>`}<span>${wd(x.d, 'short')}</span></div>`; }).join('')}</div>${wk.some(staged) ? `<p class="keys">${STAGE.map(([k, n]) => `<span class="key"><i class="z-${k}"></i>${n}</span>`).join('')}</p>` : ''}<p class="s">Hours asleep, by the evening each night began.${wk.some(staged) && wk.some(x => x.m && !staged(x)) ? ' Grey nights have no stages.' : ''}</p></section>` : ''}
+    ${W.filter(Boolean).length > 1 ? `<section class="in"><h2>Average, week by week</h2>${bars(W, i => i == 3 ? 'Last 7' : short(N[i * 7].d), v => (v / 60).toFixed(1), Math.max(540, ...W))}<p class="s">Hours a night, by the day each week starts.</p></section>` : ''}
+    <section class="in"><h2>In bed by ${clock(c.bed)}</h2><p>${dots ? `Ticked on <b>${dots} of the last 7 evenings</b>.` : 'Not ticked in the last 7 evenings.'} You tick it on Today, and set the time on Plan.</p>${late.length ? `<p>You fell asleep around <b>${clock(`${Math.floor(mid / 60)}:${p2(mid % 60)}`)}</b> on average in the last 7 nights.</p>` : ''}${on.length > 2 && off.length > 2 ? `<p>${Math.abs(gap) < 10 ? 'You’ve slept about the same on nights you ticked it and nights you didn’t.' : `On nights you ticked it, you slept <b>${hm(Math.abs(gap))} ${gap > 0 ? 'longer' : 'less'}</b> on average.`}</p>` : ''}</section>
+    <section class="in">${sleepForm()}</section>`;
+  },
   progress() {
     const T = today(), wk = Array.from({ length: 8 }, (_, i) => doneIn(add(monday(T), (i - 7) * 7))), tot = wk.reduce((a, b) => a + b);
-    const nights = Array.from({ length: 7 }, (_, i) => Store.get('nights/' + add(T, i - 7))?.m ?? null), w = Store.all('weights').sort((a, b) => a.id < b.id ? -1 : 1).slice(-30);
+    const w = Store.all('weights').sort((a, b) => a.id < b.id ? -1 : 1).slice(-30);
     const log = sessions().filter(x => x.done).sort(order).reverse().slice(0, 10);
     return `<div class="hero"><div class="in"><h1>${tot ? `${tot} session${tot > 1 ? 's' : ''} in 8 weeks` : 'Your first session starts this'}</h1></div></div>
     <section class="in"><h2>Sessions each week</h2>${bars(wk, i => i == 7 ? 'Now' : short(add(monday(T), (i - 7) * 7)), v => v, Math.max(3, ...wk))}</section>
     <section class="in"><h2>Your lifts</h2><div>${lifts()}</div></section>
-    <section class="in"><h2>Sleep, last 7 nights</h2>${nights.some(Boolean) ? `${bars(nights, i => wd(add(T, i - 7), 'short'), v => (v / 60).toFixed(1), Math.max(540, ...nights))}<p class="s">Hours asleep, by the evening each night began.</p>` : '<p class="none">No nights logged yet.</p>'}${sleepForm()}</section>
     <section class="in"><h2>${w.length ? `Weight: ${w.at(-1).lb} lb` : 'Weight'}</h2>${w.length > 1 ? '<svg id="wt" height="130" style="width:100%" role="img" aria-label="Weight trend"></svg>' : ''}<form id="wf" class="row"><input id="w" inputmode="decimal" placeholder="Today’s weight in lb" aria-label="Today’s weight in lb"><button class="btn i">Save</button></form></section>
     <section class="in"><h2>Recent sessions</h2><div>${log.map(x => `<div class="item"><span><b>${h(x.kind || PLANS[x.plan]?.n || 'Workout')}</b><br><span class="s">${short(x.d)}${x.feel ? ', ' + h(x.feel.toLowerCase()) : ''}${x.log ? `<br>${Object.entries(x.log).filter(([k]) => MOVES[k]).map(([k, l]) => `${MOVES[k][0]} ${l.w ? l.w + ' lb, ' : ''}${l.n} set${l.n > 1 ? 's' : ''}`).join('<br>')}` : ''}</span></span><button class="link" data-del="${h(x.id)}">Remove</button></div>`).join('') || '<p class="none">Finished sessions show up here.</p>'}</div></section>`;
   },
@@ -167,7 +182,7 @@ function toast(t, undo) {
 function render(keep) {
   const typed = [...document.querySelectorAll('#m input')].filter(e => e.value != e.defaultValue).map(e => [e.id, e.value]);
   $('#nav').hidden = !Store.on;
-  $('#n').innerHTML = [['today', 'Today'], ['workout', 'Workout'], ['food', 'Food'], ['progress', 'Progress'], ['plan', 'Plan']].map(([a, b]) => `<button data-go="${a}"${S.v == a ? ' aria-current="page"' : ''}>${b}</button>`).join('');
+  $('#n').innerHTML = [['today', 'Today'], ['workout', 'Workout'], ['food', 'Food'], ['sleep', 'Sleep'], ['progress', 'Progress'], ['plan', 'Plan']].map(([a, b]) => `<button data-go="${a}"${S.v == a ? ' aria-current="page"' : ''}>${b}</button>`).join('');
   $('#m').innerHTML = (Store.on ? V[S.v] || V.today : V.connect)();
   if (keep) for (const [id, v] of typed) { const e = document.getElementById(id); if (e) e.value = v; } else scrollTo(0, 0);
   chart(); rest(); if (S.v == 'today' && Store.on) fill(week());

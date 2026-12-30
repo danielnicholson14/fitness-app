@@ -49,7 +49,7 @@ Press play and allow access. `"ok":true` with your numbers under `saved` means i
 | Sleep | `sleep` |
 | Weight | `weight` |
 
-The sleep and weight copies haven't been tried on an iPhone yet.
+Sleep needs nothing extra for deep, REM and light sleep, because the shortcut already sends them. Health calls light sleep "Core". The weight copy hasn't been tried on an iPhone yet.
 
 **Last, make them run by themselves.**
 1. In the Automation tab, tap the plus and choose the trigger called **App**, not the Open App action.
@@ -60,8 +60,15 @@ The sleep and weight copies haven't been tried on an iPhone yet.
 
 They can run many times a day safely. Never share the shortcuts: they hold your key.
 
+## Updating the script
+
+Do this when the app says the sheet's script needs an update. The link, key and saved data stay the same.
+
+1. Open the sheet, then Extensions > Apps Script. Replace all the code with [`apps-script/Code.gs`](apps-script/Code.gs) and save. Don't run `newKey`.
+2. Deploy > **Manage deployments** > the pencil (Edit) > Version: **New version** > Deploy. Don't use New deployment, which makes a different link.
+
 ## Changing the code
 
 - `plans.js` workouts, `figure.js` the man on Today, `app.js` screens, `store.js` saving and offline queue, `apps-script/Code.gs` backend.
-- After a change, raise `VERSION` in `sw.js`. After changing `Code.gs`, use Deploy > Manage deployments > Edit > New version, which keeps the same link.
+- After a change, raise `VERSION` in `sw.js`. After changing what `Code.gs` saves, raise its `VERSION` too, then follow Updating the script.
 - Tests: `node tests/backend.test.js` and, with Playwright installed, `node tests/app.test.js`.

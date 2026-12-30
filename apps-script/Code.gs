@@ -6,6 +6,8 @@
  * Anyone holding both the link and the key can read and change everything here. Never put either in GitHub.
  * If the key leaks, run newKey() and reconnect your devices.
  */
+// The app reads this to tell whether the sheet runs the latest script.
+var VERSION = 2;
 var HEAD = ['Path', 'JSON', 'Rev', 'Saved'];
 
 function setup() {
@@ -31,7 +33,7 @@ function doPost(e) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) return out({ error: 'busy' });
   try {
-    if (q.op === 'load') return out({ docs: load() });
+    if (q.op === 'load') return out({ docs: load(), v: VERSION });
     if (q.op === 'health') return out(health(q.lines));
     if (q.op === 'write') return out(write(q.path, q.doc, q.rev || 0));
     return out({ error: 'bad-request' });
@@ -73,6 +75,18 @@ function write(path, doc, rev) {
  */
 var FOOD = { calories: 'kcal', protein: 'p', carbs: 'c', fat: 'f' };
 function number(v) { return Number(String(v).replace(/[^\d.,-]/g, '').replace(/,(?=\d{3}(\D|$))/g, '').replace(',', '.')); }
+// Two apps can record the same night, so each moment counts once, and a named stage wins over plain "asleep".
+function night(x) {
+  var ms = { '': 0, deep: 0, rem: 0, core: 0 }, cuts = [], first = x[0], last = x[0];
+  x.forEach(function (s) { cuts.push(s[0], s[1]); if (s[0] < first[0]) first = s; if (s[1] > last[1]) last = s; });
+  cuts.sort(function (p, q) { return p - q; });
+  for (var i = 1; i < cuts.length; i++) {
+    var at = x.filter(function (s) { return s[0] <= cuts[i - 1] && s[1] >= cuts[i] && cuts[i] > cuts[i - 1]; });
+    if (at.length) ms[(at.filter(function (s) { return s[2]; })[0] || at[0])[2]] += cuts[i] - cuts[i - 1];
+  }
+  var min = function (v) { return Math.round(v / 6e4); }, m = min(ms[''] + ms.deep + ms.rem + ms.core), deep = min(ms.deep), rem = min(ms.rem);
+  return { m: m, deep: deep, rem: rem, core: ms.core ? Math.max(0, m - deep - rem - min(ms[''])) : 0, from: first[3], to: last[4] };
+}
 function health(lines) {
   if (Array.isArray(lines)) lines = lines.join('\n');
   if (typeof lines !== 'string' || !lines.trim()) return { error: 'nothing-sent' };
@@ -90,7 +104,7 @@ function health(lines) {
       var d = new Date(w[1] + 'T12:00:00Z');
       if (h < 12) d.setUTCDate(d.getUTCDate() - 1);
       d = d.toISOString().slice(0, 10);
-      return void (nights[d] = nights[d] || []).push([a, b]);
+      return void (nights[d] = nights[d] || []).push([a, b, (f[3].match(/deep|rem|core/i) || [''])[0].toLowerCase(), f[1].slice(11, 16), f[2].slice(11, 16)]);
     }
     if (what === 'weight') {
       if (!(n > 0) || !/kg|lb|pound|kilo/.test(unit)) return skipped.push('weight needs a value and unit: ' + l.slice(0, 80));
@@ -119,12 +133,9 @@ function health(lines) {
     if (write(path, next, old ? old.rev : 0).ok) saved[path] = doc;
   }
   Object.keys(nights).forEach(function (n) {
-    var t = 0, end = 0, old = have['nights/' + n];
-    // Two apps can record the same night, so overlapping stretches count once.
-    nights[n].sort(function (x, y) { return x[0] - y[0]; }).forEach(function (x) { t += Math.max(0, x[1] - Math.max(x[0], end)); end = Math.max(end, x[1]); });
-    var m = Math.round(t / 6e4);
-    // The oldest night sent can be cut short, so a total only ever grows.
-    if (m && m <= 1080 && !(old && old.doc && old.doc.m >= m)) keep('nights/' + n, { m: m });
+    var old = (have['nights/' + n] || {}).doc, doc = night(nights[n]);
+    // The oldest night sent can be cut short, so a total never shrinks. An equal one can still add its stages.
+    if (doc.m && doc.m <= 1080 && !(old && old.m > doc.m)) keep('nights/' + n, doc);
   });
   Object.keys(weights).forEach(function (d) { keep('weights/' + d, { lb: weights[d].lb }); });
   Object.keys(food).forEach(function (d) {

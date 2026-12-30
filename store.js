@@ -3,9 +3,9 @@
 const Store = (() => {
   const PREFS = 'fitness.prefs', CACHE = 'fitness.cache';
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
-  let prefs = read(PREFS, {}), { docs = {}, revs = {}, pending = {} } = read(CACHE, {});
+  let prefs = read(PREFS, {}), { docs = {}, revs = {}, pending = {}, ver = 0 } = read(CACHE, {});
   let onChange = () => {}, status = '', queue = Promise.resolve();
-  const keep = () => { try { localStorage.setItem(CACHE, JSON.stringify({ docs, revs, pending })); } catch { /* stays for this visit */ } };
+  const keep = () => { try { localStorage.setItem(CACHE, JSON.stringify({ docs, revs, pending, ver })); } catch { /* stays for this visit */ } };
   const enqueue = f => { const p = queue.then(f); queue = p.catch(() => {}); return p; };
 
   async function call(body, p = prefs) {
@@ -46,7 +46,7 @@ const Store = (() => {
   }
   // Unsent changes on this device win over what the sheet holds.
   function accept(j) {
-    docs = {}; revs = {};
+    docs = {}; revs = {}; ver = j.v || 1;
     for (const d of j.docs) { revs[d.path] = d.rev; if (d.doc) docs[d.path] = d.doc; }
     for (const [p, v] of Object.entries(pending)) if (v.doc) docs[p] = v.doc; else delete docs[p];
     keep();
@@ -73,6 +73,7 @@ const Store = (() => {
     get on() { return !!(prefs.url && prefs.key); },
     get status() { return status; },
     get unsent() { return Object.keys(pending).length; },
+    get ver() { return ver; },   // 0 until the sheet has answered once
     get url() { return prefs.url || ''; },
     listen(f) { onChange = f; }, sync, link, cleanKey, mark, get key() { return prefs.key || ''; },
     get: path => docs[path] && JSON.parse(JSON.stringify(docs[path])),
@@ -89,6 +90,6 @@ const Store = (() => {
       prefs = p; try { localStorage.setItem(PREFS, JSON.stringify(p)); } catch { /* stays for this visit */ }
       accept(j); status = '';
     },
-    forget() { prefs = {}; docs = {}; revs = {}; pending = {}; try { localStorage.removeItem(PREFS); localStorage.removeItem(CACHE); } catch { /* nothing stored */ } }
+    forget() { prefs = {}; docs = {}; revs = {}; pending = {}; ver = 0; try { localStorage.removeItem(PREFS); localStorage.removeItem(CACHE); } catch { /* nothing stored */ } }
   };
 })();

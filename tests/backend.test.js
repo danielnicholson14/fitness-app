@@ -16,11 +16,16 @@ assert.equal(w('days/a', { x: 'y'.repeat(5e4) }, 0).error, 'too-big');
 const send = lines => s.call({ op: 'health', lines }), get = path => s.call({ op: 'load' }).docs.find(d => d.path === path);
 // sleep: two sources overlap, awake and in-bed are left out, an afternoon nap is ignored
 const N = 'nights/2030-02-01', L = ['sleep|2030-02-01T23:30:00-05:00|2030-02-02T01:30:00-05:00|Core|', 'sleep|2030-02-02T01:00:00-05:00|2030-02-02T02:00:00-05:00|Asleep|', 'sleep|2030-02-02T02:00:00-05:00|2030-02-02T03:00:00-05:00|Awake|', 'sleep|2030-02-02T03:00:00-05:00|2030-02-02T06:00:00-05:00|REM|', 'sleep|2030-02-01T23:00:00-05:00|2030-02-02T07:00:00-05:00|In Bed|', 'sleep|2030-02-02T14:00:00-05:00|2030-02-02T15:00:00-05:00|Core|'];
-assert.deepEqual(send(L.join('\n')).saved, { [N]: { m: 330 } });
+const V2 = { m: 330, deep: 0, rem: 180, core: 120, from: '23:30', to: '06:00' };
+assert.equal(s.call({ op: 'load' }).v, 2);
+assert.equal(w(N, { m: 330, src: 'health' }, 0).ok, true); assert.deepEqual(send(L.join('\n')).saved, { [N]: V2 }, 'a night saved before stages gets them');
 assert.deepEqual(send(L).saved, {}, 'sending it again changes nothing');
 assert.deepEqual(send(L[3]).saved, {}, 'a cut-short night never replaces a full one');
 assert.equal(w(N, { m: 300, src: 'typed' }, get(N).rev).ok, true);
 assert.deepEqual(send(L).saved, {}, 'a typed night wins'); assert.equal(get(N).doc.m, 300);
+// stages: one watch, with a second app overlapping it, split the night without counting anything twice
+const D = '2030-02-05', at = (a, b, v) => `sleep|${D}T${a}:00-05:00|${D}T${b}:00-05:00|${v}|`, S = [at('01:00', '02:00', 'Core'), at('02:00', '03:30', 'Deep'), at('03:30', '04:00', 'REM'), at('04:00', '04:20', 'Awake'), at('04:20', '06:00', 'Core')];
+assert.deepEqual(send([...S, at('01:30', '06:30', 'Asleep'), at('01:00', '02:00', 'Core')]).saved, { 'nights/2030-02-04': { m: 330, deep: 90, rem: 30, core: 160, from: '01:00', to: '06:30' } });
 // weight: newest of the day, kg turned into lb
 send('weight|2030-02-02T07:00:00-05:00|2030-02-02T07:00:00-05:00|70|kg\nweight|2030-02-02T06:00:00-05:00|x|160|lb'); assert.equal(get('weights/2030-02-02').doc.lb, 154.3);
 assert.match(send('weight|2030-02-03T07:00:00-05:00|x|70|').skipped[0], /unit/);
